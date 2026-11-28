@@ -47,6 +47,13 @@ public class BusinessProfile
     /// <summary>Публичные условия получения заказа.</summary>
     public string? ConditionsNote { get; private set; }
 
+    /// <summary>Ключ объекта баннера в приватном MinIO.</summary>
+    public string? BannerUrl { get; private set; }
+
+    public string DefaultSort { get; private set; } = "new";
+    public bool ShowContactsBlock { get; private set; } = true;
+    public bool ShowReviewsBlock { get; private set; } = true;
+
     public LegalForm? LegalForm { get; private set; }
 
     /// <summary>Регистрационный номер ЕГРЮЛ/ЕГРИП ПМР в нормализованном виде (см. RegistrationNumber.Normalize).</summary>
@@ -235,6 +242,20 @@ public class BusinessProfile
     public void UpdateConditionsNote(string? conditionsNote, DateTimeOffset now)
     {
         ConditionsNote = conditionsNote;
+        UpdatedAt = now;
+    }
+
+    public void UpdateShowcase(string defaultSort, bool showContactsBlock, bool showReviewsBlock, DateTimeOffset now)
+    {
+        DefaultSort = defaultSort;
+        ShowContactsBlock = showContactsBlock;
+        ShowReviewsBlock = showReviewsBlock;
+        UpdatedAt = now;
+    }
+
+    public void SetBannerUrl(string? objectKey, DateTimeOffset now)
+    {
+        BannerUrl = objectKey;
         UpdatedAt = now;
     }
 }

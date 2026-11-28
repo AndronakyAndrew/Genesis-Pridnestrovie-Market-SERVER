@@ -18,7 +18,8 @@ public sealed record ShopMeResponse(
     int? ReviewsCount,
     IReadOnlyList<ShopTrustBadgeDto> TrustBadges,
     bool HasOrganization,
-    int PickupPointsCount);
+    int PickupPointsCount,
+    int PinnedCount);
 
 public sealed record ShopListingCountsDto(
     int All,
@@ -45,6 +46,22 @@ public sealed record ShopOverviewResponse(
     ShopContactRevealsDto ContactReveals,
     IReadOnlyList<ShopChecklistItemDto> Checklist,
     IReadOnlyList<ShopPreviewListingDto> PreviewListings);
+
+public sealed record ShopShowcaseResponse(
+    string DefaultSort,
+    bool ShowContactsBlock,
+    bool ShowReviewsBlock,
+    string? BannerUrl,
+    IReadOnlyList<Guid> PinnedListingIds);
+
+public sealed record ShopShowcaseUpdateRequest(
+    string? DefaultSort,
+    bool? ShowContactsBlock,
+    bool? ShowReviewsBlock);
+
+public sealed record ShopPinnedListingsRequest(IReadOnlyList<Guid>? ListingIds);
+public sealed record ShopPinnedListingsResponse(IReadOnlyList<Guid> PinnedListingIds);
+public sealed record ShopBannerResponse(string BannerUrl);
 
 public sealed record ShopListingItemDto(
     Guid Id,

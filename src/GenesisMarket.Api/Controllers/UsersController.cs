@@ -66,6 +66,17 @@ public class UsersController(
     public Task<IActionResult> GetAvatar(Guid id, CancellationToken ct) =>
         AvatarAsync(p => p.UserId == id, ct);
 
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.ProfileByCode)]
+    [HttpGet("by-code/{code}/banner")]
+    public Task<IActionResult> GetBannerByCode(string code, CancellationToken ct) =>
+        BannerAsync(b => b.User!.PublicCode == code, ct);
+
+    [AllowAnonymous]
+    [HttpGet("{id:guid}/banner")]
+    public Task<IActionResult> GetBanner(Guid id, CancellationToken ct) =>
+        BannerAsync(b => b.UserId == id, ct);
+
     // ---- общая часть обоих адресов ----
 
     private async Task<ActionResult<PublicProfileResponse>> PublicProfileAsync(Guid id, CancellationToken ct)
@@ -140,7 +151,19 @@ public class UsersController(
             ShopName: user.BusinessProfile?.IsInvitedStore == true ? user.BusinessProfile.ShopName : null,
             ShopCity: user.BusinessProfile?.IsInvitedStore == true ? user.BusinessProfile.ShopCity : null,
             Pickup: pickup,
-            Links: links));
+            Links: links,
+            Showcase: user.BusinessProfile is { AccountType: AccountType.Business } showcase
+                ? new PublicShopShowcaseDto(
+                    showcase.BannerUrl is null ? null : ShopBannerUrl.Build(Request, user.PublicCode, showcase.UpdatedAt),
+                    showcase.DefaultSort,
+                    showcase.ShowContactsBlock,
+                    showcase.ShowReviewsBlock,
+                    await db.ShopPinnedListings.AsNoTracking()
+                        .Where(x => x.OwnerId == id)
+                        .OrderBy(x => x.Position)
+                        .Select(x => x.ListingId)
+                        .ToListAsync(ct))
+                : null));
     }
 
     private async Task<IActionResult> AvatarAsync(Expression<Func<Profile, bool>> match, CancellationToken ct)
@@ -175,6 +198,36 @@ public class UsersController(
         catch (FileNotFoundException)
         {
             return Problem(title: "Аватар не найден", statusCode: StatusCodes.Status404NotFound);
+        }
+    }
+
+    private async Task<IActionResult> BannerAsync(Expression<Func<BusinessProfile, bool>> match, CancellationToken ct)
+    {
+        var banner = await db.BusinessProfiles.AsNoTracking()
+            .Where(match)
+            .Where(b => b.AccountType == AccountType.Business && !b.User!.IsDeleted && b.BannerUrl != null)
+            .Select(b => b.BannerUrl!)
+            .FirstOrDefaultAsync(ct);
+        if (banner is null)
+            return Problem(title: "Баннер не найден", statusCode: StatusCodes.Status404NotFound);
+
+        var etag = ImageCaching.ETagFor(banner);
+        if (ImageCaching.IsNotModified(Request, etag))
+        {
+            Response.Headers.CacheControl = "public, max-age=3600";
+            Response.Headers.ETag = etag.ToString();
+            return StatusCode(StatusCodes.Status304NotModified);
+        }
+
+        try
+        {
+            var stream = await storage.GetAsync(banner, ct);
+            Response.Headers.CacheControl = "public, max-age=3600";
+            return File(stream, "image/webp", lastModified: null, entityTag: etag, enableRangeProcessing: true);
+        }
+        catch (FileNotFoundException)
+        {
+            return Problem(title: "Баннер не найден", statusCode: StatusCodes.Status404NotFound);
         }
     }
 

@@ -50,6 +50,7 @@ public sealed class ShopController(
         var listingsCount = await db.Listings.CountAsync(l => l.OwnerId == userId, ct);
         var favoritesCount = await db.Favorites.CountAsync(f => f.UserId == userId, ct);
         var pickupPointsCount = await db.ShopPickupPoints.CountAsync(p => p.OwnerId == userId, ct);
+        var pinnedCount = await db.ShopPinnedListings.CountAsync(p => p.OwnerId == userId, ct);
         var trustBadges = new List<ShopTrustBadgeDto>();
         if (user.EmailVerified)
             trustBadges.Add(new ShopTrustBadgeDto("email_verified", "Проверенный пользователь"));
@@ -69,7 +70,93 @@ public sealed class ShopController(
             user.ReviewsCount > 0 ? user.ReviewsCount : null,
             trustBadges,
             user.Business.HasCompleteDetails,
-            pickupPointsCount));
+            pickupPointsCount,
+            pinnedCount));
+    }
+
+    [HttpGet("showcase")]
+    public async Task<IActionResult> GetShowcase(CancellationToken ct)
+    {
+        var userId = CurrentUserId()!.Value;
+        if (!await IsBusinessAsync(userId, ct))
+            return BusinessRequired();
+
+        var business = await db.BusinessProfiles.AsNoTracking()
+            .Where(x => x.UserId == userId)
+            .Select(x => new { x.DefaultSort, x.ShowContactsBlock, x.ShowReviewsBlock, x.BannerUrl, x.UpdatedAt, x.User!.PublicCode })
+            .FirstAsync(ct);
+        var pinned = await db.ShopPinnedListings.AsNoTracking()
+            .Where(x => x.OwnerId == userId)
+            .OrderBy(x => x.Position)
+            .Select(x => x.ListingId)
+            .ToListAsync(ct);
+
+        return Ok(new ShopShowcaseResponse(
+            business.DefaultSort,
+            business.ShowContactsBlock,
+            business.ShowReviewsBlock,
+            business.BannerUrl is null ? null : ShopBannerUrl.Build(Request, business.PublicCode, business.UpdatedAt),
+            pinned));
+    }
+
+    [HttpPut("showcase")]
+    public async Task<IActionResult> UpdateShowcase(ShopShowcaseUpdateRequest request, CancellationToken ct)
+    {
+        var userId = CurrentUserId()!.Value;
+        if (!await IsBusinessAsync(userId, ct))
+            return BusinessRequired();
+
+        var sort = request.DefaultSort?.Trim().ToLowerInvariant();
+        if (sort is not ("new" or "price_asc"))
+            return ProblemWithCode(StatusCodes.Status400BadRequest, "invalid_showcase_sort", "Поддерживаются только new и price_asc.");
+        if (request.ShowContactsBlock is null || request.ShowReviewsBlock is null)
+            return ProblemWithCode(StatusCodes.Status400BadRequest, "validation_failed", "Укажите showContactsBlock и showReviewsBlock.");
+
+        var business = await db.BusinessProfiles.FirstAsync(x => x.UserId == userId, ct);
+        business.UpdateShowcase(sort, request.ShowContactsBlock.Value, request.ShowReviewsBlock.Value, DateTimeOffset.UtcNow);
+        await db.SaveChangesAsync(ct);
+        return await GetShowcase(ct);
+    }
+
+    [HttpPut("showcase/pinned-listings")]
+    public async Task<IActionResult> UpdatePinnedListings(ShopPinnedListingsRequest request, CancellationToken ct)
+    {
+        var userId = CurrentUserId()!.Value;
+        if (!await IsBusinessAsync(userId, ct))
+            return BusinessRequired();
+
+        var ids = request.ListingIds;
+        if (ids is null)
+            return ProblemWithCode(StatusCodes.Status400BadRequest, "validation_failed", "Укажите listingIds.");
+        if (ids.Count > 3)
+            return ProblemWithCode(StatusCodes.Status400BadRequest, "pinned_limit", "Можно закрепить не более трёх объявлений.");
+        if (ids.Distinct().Count() != ids.Count)
+            return ProblemWithCode(StatusCodes.Status400BadRequest, "duplicate_listing_id", "ID объявлений не должны повторяться.");
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        if (ids.Count > 0)
+        {
+            var locked = await db.Listings
+                .FromSql($"SELECT * FROM listings WHERE \"Id\" = ANY ({ids.ToArray()}) FOR UPDATE")
+                .IgnoreQueryFilters()
+                .ToListAsync(ct);
+            if (locked.Count != ids.Count || locked.Any(x => x.OwnerId != userId || x.Status != ListingStatus.Active || x.DeletedAt is not null))
+                return await RollbackNotFoundAsync(tx, ct);
+        }
+
+        await db.ShopPinnedListings.Where(x => x.OwnerId == userId).ExecuteDeleteAsync(ct);
+        for (var position = 0; position < ids.Count; position++)
+            db.ShopPinnedListings.Add(new ShopPinnedListing { OwnerId = userId, ListingId = ids[position], Position = position });
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return Ok(new ShopPinnedListingsResponse(ids));
+    }
+
+    private async Task<ObjectResult> RollbackNotFoundAsync(
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction tx, CancellationToken ct)
+    {
+        await tx.RollbackAsync(ct);
+        return ProblemWithCode(StatusCodes.Status404NotFound, "not_found", "Объявление не найдено.");
     }
 
     [HttpGet("overview")]
@@ -126,7 +213,11 @@ public sealed class ShopController(
 
         var previews = await db.Listings.AsNoTracking()
             .Where(l => l.OwnerId == userId && l.Status == ListingStatus.Active)
-            .OrderByDescending(l => l.CreatedAt)
+            .OrderBy(l => db.ShopPinnedListings.Where(p => p.OwnerId == userId && p.ListingId == l.Id)
+                .Select(p => (int?)p.Position).FirstOrDefault() == null)
+            .ThenBy(l => db.ShopPinnedListings.Where(p => p.OwnerId == userId && p.ListingId == l.Id)
+                .Select(p => (int?)p.Position).FirstOrDefault())
+            .ThenByDescending(l => l.CreatedAt)
             .ThenByDescending(l => l.Id)
             .Take(3)
             .Select(l => new

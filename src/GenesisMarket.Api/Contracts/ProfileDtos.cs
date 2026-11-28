@@ -133,7 +133,15 @@ public record PublicProfileResponse(
     string? ShopName = null,
     string? ShopCity = null,
     PublicShopPickupInfoDto? Pickup = null,
-    ShopLinksDto? Links = null);
+    ShopLinksDto? Links = null,
+    PublicShopShowcaseDto? Showcase = null);
+
+public record PublicShopShowcaseDto(
+    string? BannerUrl,
+    string DefaultSort,
+    bool ShowContactsBlock,
+    bool ShowReviewsBlock,
+    IReadOnlyList<Guid> PinnedListingIds);
 
 public record PublicShopPickupInfoDto(
     IReadOnlyList<PublicShopPickupPointDto> Points,

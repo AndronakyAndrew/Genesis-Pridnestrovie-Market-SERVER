@@ -22,6 +22,11 @@ public sealed class AccountDeletionService(
 
         var now = DateTimeOffset.UtcNow;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var bannerKey = await db.BusinessProfiles.AsNoTracking()
+            .Where(b => b.UserId == userId)
+            .Select(b => b.BannerUrl)
+            .FirstOrDefaultAsync(ct);
+        EnqueueAvatarDeletion(bannerKey);
 
         user.IsDeleted = true;
         user.Email = $"deleted-{user.Id}@invalid";

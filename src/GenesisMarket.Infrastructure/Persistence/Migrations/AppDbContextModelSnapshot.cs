@@ -179,12 +179,23 @@ namespace GenesisMarket.Infrastructure.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.Property<string>("BannerUrl")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
                     b.Property<string>("ConditionsNote")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DefaultSort")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("new");
 
                     b.Property<string>("Instagram")
                         .HasMaxLength(30)
@@ -228,6 +239,16 @@ namespace GenesisMarket.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
+
+                    b.Property<bool>("ShowContactsBlock")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("ShowReviewsBlock")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
 
                     b.Property<string>("Status")
                         .IsConcurrencyToken()
@@ -1779,6 +1800,45 @@ namespace GenesisMarket.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GenesisMarket.Domain.Entities.ShopPinnedListing", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ListingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ListingId");
+
+                    b.HasIndex("OwnerId", "ListingId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_shop_pinned_listings_owner_listing");
+
+                    b.HasIndex("OwnerId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("ux_shop_pinned_listings_owner_position");
+
+                    b.ToTable("shop_pinned_listings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_shop_pinned_listings_position", "\"Position\" BETWEEN 0 AND 2");
+                        });
+                });
+
             modelBuilder.Entity("GenesisMarket.Domain.Entities.Subcategory", b =>
                 {
                     b.Property<int>("Id")
@@ -2626,6 +2686,21 @@ namespace GenesisMarket.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("City")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GenesisMarket.Domain.Entities.BusinessProfile", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GenesisMarket.Domain.Entities.ShopPinnedListing", b =>
+                {
+                    b.HasOne("GenesisMarket.Domain.Entities.Listing", null)
+                        .WithMany()
+                        .HasForeignKey("ListingId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("GenesisMarket.Domain.Entities.BusinessProfile", null)

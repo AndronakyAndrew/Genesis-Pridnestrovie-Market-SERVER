@@ -13,6 +13,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Profile> Profiles => Set<Profile>();
     public DbSet<BusinessProfile> BusinessProfiles => Set<BusinessProfile>();
     public DbSet<ShopPickupPoint> ShopPickupPoints => Set<ShopPickupPoint>();
+    public DbSet<ShopPinnedListing> ShopPinnedListings => Set<ShopPinnedListing>();
     public DbSet<Listing> Listings => Set<Listing>();
     public DbSet<Subcategory> Subcategories => Set<Subcategory>();
     public DbSet<ListingImage> ListingImages => Set<ListingImage>();

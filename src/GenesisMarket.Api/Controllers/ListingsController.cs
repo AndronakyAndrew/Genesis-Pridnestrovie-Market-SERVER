@@ -25,6 +25,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace GenesisMarket.Api.Controllers;
 
@@ -189,8 +190,12 @@ public class ListingsController(
         if (CatalogQueryBuilder.ParseSort(query.Sort) is not { } sort)
             return Problem(title: "Неизвестная сортировка", statusCode: StatusCodes.Status400BadRequest);
 
+        var sellerShowcase = await SellerShowcaseAsync(query.Seller, ct);
+        if (sellerShowcase is not null && string.IsNullOrEmpty(query.Sort))
+            sort = sellerShowcase.DefaultSort == "price_asc" ? CatalogSort.PriceAsc : CatalogSort.New;
+
         // Дефолт сортировки при поиске — по релевантности; relevance без q бессмысленна.
-        if (q is not null && string.IsNullOrEmpty(query.Sort))
+        if (q is not null && string.IsNullOrEmpty(query.Sort) && sellerShowcase is null)
             sort = CatalogSort.Relevance;
         if (sort == CatalogSort.Relevance && q is null)
             return Problem(title: "Сортировка relevance требует параметра q",
@@ -203,10 +208,27 @@ public class ListingsController(
             return Ok(new CatalogPageResponse([], NextCursor: null, HasMore: false));
 
         if (q is not null)
-            return await SearchAsync(source, query, q, sort, limit, ct);
+            return await SearchAsync(source, query, q, sort, limit, sellerShowcase, ct);
 
         // ---- Обычный каталог (без q) ----
         var listings = CatalogQueryBuilder.Filter(source, query);
+
+        if (sellerShowcase is not null)
+        {
+            if (query.Cursor is { Length: > 0 } showcaseCursor)
+            {
+                if (!CatalogCursor.TryDecode(showcaseCursor, ShowcaseSortToken(sort), out var cursorKey, out var afterId) ||
+                    !TryApplyShowcaseKeyset(listings, sellerShowcase.OwnerId, sort, cursorKey, afterId, out listings))
+                    return Problem(title: "Некорректный курсор", statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            var showcaseRows = await CatalogQueryBuilder
+                .Project(ApplyShowcaseOrder(listings, sellerShowcase.OwnerId, sort).Take(limit + 1))
+                .ToListAsync(ct);
+            var showcaseItems = showcaseRows.Take(limit).Select(r => r.ToCard()).ToList();
+            return await OkPageAsync(await BuildShowcasePageAsync(
+                showcaseRows, sort, limit, showcaseItems, sellerShowcase.OwnerId, ct), ct);
+        }
 
         if (query.Cursor is { Length: > 0 } cursor)
         {
@@ -230,7 +252,8 @@ public class ListingsController(
     /// странице — fuzzy-fallback по опечаткам (pg_trgm), а окончательный ноль — в SearchMisses.
     /// </summary>
     private async Task<ActionResult<CatalogPageResponse>> SearchAsync(
-        IQueryable<Listing> source, CatalogQuery query, string q, CatalogSort sort, int limit, CancellationToken ct)
+        IQueryable<Listing> source, CatalogQuery query, string q, CatalogSort sort, int limit,
+        SellerShowcase? sellerShowcase, CancellationToken ct)
     {
         var filtered = CatalogQueryBuilder.ApplyTextSearch(
             CatalogQueryBuilder.Filter(source, query), q);
@@ -238,10 +261,16 @@ public class ListingsController(
         var isFirstPage = query.Cursor is not { Length: > 0 };
         if (!isFirstPage)
         {
-            if (!CatalogCursor.TryDecode(query.Cursor!, CatalogQueryBuilder.Token(sort), out var key, out var afterId))
+            var cursorToken = sellerShowcase is null ? CatalogQueryBuilder.Token(sort) : ShowcaseSortToken(sort);
+            if (!CatalogCursor.TryDecode(query.Cursor!, cursorToken, out var key, out var afterId))
                 return Problem(title: "Некорректный курсор", statusCode: StatusCodes.Status400BadRequest);
 
-            if (sort == CatalogSort.Relevance)
+            if (sellerShowcase is not null)
+            {
+                if (!TryApplyShowcaseKeyset(filtered, sellerShowcase.OwnerId, sort, key, afterId, out filtered, q))
+                    return Problem(title: "Некорректный курсор", statusCode: StatusCodes.Status400BadRequest);
+            }
+            else if (sort == CatalogSort.Relevance)
             {
                 if (!float.TryParse(key, NumberStyles.Float, CultureInfo.InvariantCulture, out var rank))
                     return Problem(title: "Некорректный курсор", statusCode: StatusCodes.Status400BadRequest);
@@ -253,28 +282,38 @@ public class ListingsController(
             }
         }
 
-        var projected = sort == CatalogSort.Relevance
-            ? CatalogQueryBuilder.ProjectWithRank(CatalogQueryBuilder.ApplyRelevanceOrder(filtered, q).Take(limit + 1), q)
-            : CatalogQueryBuilder.Project(CatalogQueryBuilder.ApplyOrder(filtered, sort).Take(limit + 1));
+        var projected = sellerShowcase is not null
+            ? sort == CatalogSort.Relevance
+                ? CatalogQueryBuilder.ProjectWithRank(ApplyShowcaseOrder(filtered, sellerShowcase.OwnerId, sort, q).Take(limit + 1), q)
+                : CatalogQueryBuilder.Project(ApplyShowcaseOrder(filtered, sellerShowcase.OwnerId, sort).Take(limit + 1))
+            : sort == CatalogSort.Relevance
+                ? CatalogQueryBuilder.ProjectWithRank(CatalogQueryBuilder.ApplyRelevanceOrder(filtered, q).Take(limit + 1), q)
+                : CatalogQueryBuilder.Project(CatalogQueryBuilder.ApplyOrder(filtered, sort).Take(limit + 1));
 
         var rows = await projected.ToListAsync(ct);
 
         // FTS вернул 0 на первой странице → отдельный fuzzy-режим (не смешиваем с FTS).
         if (rows.Count == 0 && isFirstPage)
-            return await TrigramFallbackAsync(source, query, q, limit, ct);
+            return await TrigramFallbackAsync(source, query, q, limit, sellerShowcase, ct);
 
-        var page = rows.Take(limit).ToList();
-        var items = await HighlightAsync(page, q, ct);
-        return await OkPageAsync(BuildPage(rows, sort, limit, items), ct);
+        var selectedRows = rows.Take(limit).ToList();
+        var items = await HighlightAsync(selectedRows, q, ct);
+        var page = sellerShowcase is null
+            ? BuildPage(rows, sort, limit, items)
+            : await BuildShowcasePageAsync(rows, sort, limit, items, sellerShowcase.OwnerId, ct);
+        return await OkPageAsync(page, ct);
     }
 
     /// <summary>Fuzzy-поиск по опечаткам, когда FTS ничего не нашёл. Без keyset (только первая страница).</summary>
     private async Task<ActionResult<CatalogPageResponse>> TrigramFallbackAsync(
-        IQueryable<Listing> source, CatalogQuery query, string q, int limit, CancellationToken ct)
+        IQueryable<Listing> source, CatalogQuery query, string q, int limit,
+        SellerShowcase? sellerShowcase, CancellationToken ct)
     {
-        var rows = await CatalogQueryBuilder
-            .Project(CatalogQueryBuilder.ApplyTrigramFallback(
-                CatalogQueryBuilder.Filter(source, query), q).Take(limit))
+        var filtered = CatalogQueryBuilder.Filter(source, query);
+        var ordered = sellerShowcase is null
+            ? CatalogQueryBuilder.ApplyTrigramFallback(filtered, q)
+            : ApplyShowcaseOrder(filtered, sellerShowcase.OwnerId, CatalogSort.Relevance, q, trigramFallback: true);
+        var rows = await CatalogQueryBuilder.Project(ordered.Take(limit))
             .ToListAsync(ct);
 
         // Промах поиска внутри ленты одного продавца — не пробел в каталоге.
@@ -286,7 +325,10 @@ public class ListingsController(
         }
 
         var items = await HighlightAsync(rows, q, ct);
-        return await OkPageAsync(new CatalogPageResponse(items, NextCursor: null, HasMore: false), ct);
+        var page = sellerShowcase is null
+            ? new CatalogPageResponse(items, NextCursor: null, HasMore: false)
+            : await BuildShowcasePageAsync(rows, CatalogSort.Relevance, limit, items, sellerShowcase.OwnerId, ct, hasMoreOverride: false);
+        return await OkPageAsync(page, ct);
     }
 
     /// <summary>Достраивает подсвеченный заголовок (ts_headline) к карточкам страницы.</summary>
@@ -340,6 +382,107 @@ public class ListingsController(
                 CatalogQueryBuilder.NextKey(sort, rows[limit - 1]),
                 rows[limit - 1].Id)
             : null;
+        return new CatalogPageResponse(items, nextCursor, hasMore);
+    }
+
+    private sealed record SellerShowcase(Guid OwnerId, string DefaultSort);
+
+    private async Task<SellerShowcase?> SellerShowcaseAsync(string? sellerCode, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(sellerCode) || await publicCodes.ResolveAsync(sellerCode, ct) is not { } ownerId)
+            return null;
+        var sort = await db.BusinessProfiles.AsNoTracking()
+            .Where(x => x.UserId == ownerId && x.AccountType == AccountType.Business)
+            .Select(x => x.DefaultSort)
+            .FirstOrDefaultAsync(ct);
+        return sort is null ? null : new SellerShowcase(ownerId, sort);
+    }
+
+    private static string ShowcaseSortToken(CatalogSort sort) => $"showcase-{CatalogQueryBuilder.Token(sort)}";
+
+    private IQueryable<Listing> ApplyShowcaseOrder(
+        IQueryable<Listing> query, Guid ownerId, CatalogSort sort, string? searchText = null, bool trigramFallback = false)
+    {
+        var pins = db.ShopPinnedListings.AsNoTracking().Where(x => x.OwnerId == ownerId);
+        var ordered = query
+            .OrderBy(l => pins.Where(p => p.ListingId == l.Id).Select(p => (int?)p.Position).FirstOrDefault() == null)
+            .ThenBy(l => pins.Where(p => p.ListingId == l.Id).Select(p => (int?)p.Position).FirstOrDefault());
+
+        if (trigramFallback && searchText is not null)
+            return ordered.ThenByDescending(l => EF.Functions.TrigramsSimilarity(l.Title, searchText)).ThenByDescending(l => l.Id);
+
+        return sort switch
+        {
+            CatalogSort.New => ordered.ThenByDescending(l => l.CreatedAt).ThenByDescending(l => l.Id),
+            CatalogSort.PriceAsc => ordered.ThenBy(l => l.Price == null).ThenBy(l => l.Price).ThenBy(l => l.Id),
+            CatalogSort.PriceDesc => ordered.ThenBy(l => l.Price == null).ThenByDescending(l => l.Price).ThenBy(l => l.Id),
+            CatalogSort.Popular => ordered.ThenByDescending(l => l.ViewsCount).ThenByDescending(l => l.Id),
+            CatalogSort.Relevance when searchText is not null => ordered
+                .ThenByDescending(l => EF.Property<NpgsqlTsVector>(l, "SearchVector")
+                    .RankCoverDensity(EF.Functions.WebSearchToTsQuery("russian", searchText)))
+                .ThenByDescending(l => l.Id),
+            _ => ordered.ThenByDescending(l => l.BumpedAt ?? l.PublishedAt ?? l.CreatedAt).ThenByDescending(l => l.Id)
+        };
+    }
+
+    private bool TryApplyShowcaseKeyset(
+        IQueryable<Listing> query, Guid ownerId, CatalogSort sort, string cursorKey, Guid afterId,
+        out IQueryable<Listing> result, string? searchText = null)
+    {
+        result = query;
+        var parts = cursorKey.Split(':', 2);
+        if (parts.Length != 2)
+            return false;
+
+        var pins = db.ShopPinnedListings.AsNoTracking().Where(x => x.OwnerId == ownerId);
+        if (parts[0] == "p" && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var position))
+        {
+            result = query.Where(l => pins.Any(p => p.ListingId == l.Id && p.Position > position)
+                || !pins.Any(p => p.ListingId == l.Id));
+            return true;
+        }
+        if (parts[0] != "u")
+            return false;
+
+        var unpinned = query.Where(l => !pins.Any(p => p.ListingId == l.Id));
+        if (sort == CatalogSort.Relevance)
+        {
+            if (searchText is null || !float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var rank))
+                return false;
+            result = CatalogQueryBuilder.ApplyRelevanceKeyset(unpinned, searchText, rank, afterId);
+        }
+        else
+        {
+            try
+            {
+                result = CatalogQueryBuilder.ApplyKeyset(unpinned, sort, parts[1], afterId);
+            }
+            catch (FormatException)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private async Task<CatalogPageResponse> BuildShowcasePageAsync(
+        List<CatalogRow> rows, CatalogSort sort, int limit, List<ListingCardResponse> items,
+        Guid ownerId, CancellationToken ct, bool? hasMoreOverride = null)
+    {
+        var hasMore = hasMoreOverride ?? rows.Count > limit;
+        string? nextCursor = null;
+        if (hasMore)
+        {
+            var last = rows[limit - 1];
+            var position = await db.ShopPinnedListings.AsNoTracking()
+                .Where(x => x.OwnerId == ownerId && x.ListingId == last.Id)
+                .Select(x => (int?)x.Position)
+                .FirstOrDefaultAsync(ct);
+            var key = position is { } pinPosition
+                ? $"p:{pinPosition}"
+                : $"u:{CatalogQueryBuilder.NextKey(sort, last)}";
+            nextCursor = CatalogCursor.Encode(ShowcaseSortToken(sort), key, last.Id);
+        }
         return new CatalogPageResponse(items, nextCursor, hasMore);
     }
 

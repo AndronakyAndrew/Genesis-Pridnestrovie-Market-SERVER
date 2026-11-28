@@ -59,6 +59,10 @@ public class BusinessProfileConfiguration : IEntityTypeConfiguration<BusinessPro
         b.Property(x => x.Instagram).HasMaxLength(30);
         b.Property(x => x.Website).HasMaxLength(200);
         b.Property(x => x.ConditionsNote).HasMaxLength(500);
+        b.Property(x => x.BannerUrl).HasMaxLength(300);
+        b.Property(x => x.DefaultSort).HasMaxLength(16).HasDefaultValue("new").IsRequired();
+        b.Property(x => x.ShowContactsBlock).HasDefaultValue(true).IsRequired();
+        b.Property(x => x.ShowReviewsBlock).HasDefaultValue(true).IsRequired();
         b.Property(x => x.IsInvitedStore).HasDefaultValue(false);
         b.Property(x => x.RejectionReason).HasMaxLength(500);
 
