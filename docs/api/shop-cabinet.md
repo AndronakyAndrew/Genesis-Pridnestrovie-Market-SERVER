@@ -282,7 +282,7 @@
 
 #### Объявления магазина
 
-`GET /api/shop/listings` принимает `status=draft|review|active|sold|archived|rejected`, строку поиска `q`, `sort=new|price_asc`, `page` (с 1) и `pageSize` (по умолчанию 20, максимум 50). Неизвестные значения и page/pageSize меньше 1 дают `400 validation_failed`. Для `price_asc` пустая цена идёт после заполненных; внутри равной цены порядок — сначала новые. Ответ:
+`GET /api/shop/listings` принимает `status=draft|review|active|sold|archived|rejected`, строку поиска `q`, `sort=new|price_asc`, `page` (с 1) и `pageSize` (по умолчанию 20, максимум 50). Неизвестные значения и page/pageSize меньше 1 дают `400 validation_failed`. Для `price_asc` пустая цена идёт после заполненных; внутри равной цены порядок — сначала новые. `activeFixedPriceTotal` — серверная сумма цен всех объявлений этого магазина со статусом `Active`, типом цены `Fixed` и заданной ценой; она не зависит от фильтров, поиска, сортировки и пагинации и всегда возвращается decimal в рублях ПМР, включая `0`. Ответ:
 
 ```json
 {
@@ -292,6 +292,7 @@
     "createdAt": "…", "archivesAt": "…", "hasPhoto": true, "thumbnailUrl": "https://…"
   }],
   "total": 3, "page": 1, "pageSize": 20,
+  "activeFixedPriceTotal": 250,
   "counts": { "all": 8, "draft": 2, "review": 1, "active": 3, "sold": 1, "archived": 1, "rejected": 0 }
 }
 ```

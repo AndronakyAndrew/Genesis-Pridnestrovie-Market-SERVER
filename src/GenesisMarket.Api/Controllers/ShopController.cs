@@ -276,6 +276,13 @@ public sealed class ShopController(
         if (normalizedSort is not ("new" or "price_asc"))
             return ProblemWithCode(StatusCodes.Status400BadRequest, "validation_failed", "Неизвестная сортировка.");
 
+        var activeFixedPriceTotal = await db.Listings.AsNoTracking()
+            .Where(l => l.OwnerId == userId
+                && l.Status == ListingStatus.Active
+                && l.PriceType == PriceType.Fixed
+                && l.Price != null)
+            .SumAsync(l => l.Price ?? 0m, ct);
+
         var query = db.Listings.AsNoTracking().Where(l => l.OwnerId == userId);
         if (parsedStatus is { } filter)
             query = query.Where(l => l.Status == filter);
@@ -326,7 +333,7 @@ public sealed class ShopController(
             l.HasPhoto,
             ThumbnailUrl(l.Thumb))).ToList();
 
-        return Ok(new ShopListingsResponse(items, total, page, pageSize, counts));
+        return Ok(new ShopListingsResponse(items, total, page, pageSize, counts, activeFixedPriceTotal));
     }
 
     [HttpPost("listings/bulk-publish")]

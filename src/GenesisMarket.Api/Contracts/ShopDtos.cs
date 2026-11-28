@@ -82,7 +82,8 @@ public sealed record ShopListingsResponse(
     int Total,
     int Page,
     int PageSize,
-    ShopListingCountsDto Counts);
+    ShopListingCountsDto Counts,
+    decimal ActiveFixedPriceTotal);
 
 public sealed record ShopBulkActionRequest(IReadOnlyList<Guid>? Ids);
 
