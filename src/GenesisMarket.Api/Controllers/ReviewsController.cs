@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Encodings.Web;
 using GenesisMarket.Api.Auth;
 using GenesisMarket.Api.Contracts;
 using GenesisMarket.Api.Listings;
@@ -159,7 +160,7 @@ public class ReviewsController(AppDbContext db, IPublicCodeResolver publicCodes)
                 r.Id, r.ListingId, r.AuthorId, r.Author!.PublicCode,
                 r.Author.Profile!.DisplayName,
                 r.Author.Profile.AvatarUrl, r.Author.Profile.UpdatedAt,
-                r.Rating, r.Text, r.CreatedAt, r.UpdatedAt))
+                r.Rating, r.Text, r.CreatedAt, r.UpdatedAt, r.ReplyText, r.RepliedAt))
             .ToListAsync(ct);
 
         var hasMore = rows.Count > take;
@@ -173,7 +174,8 @@ public class ReviewsController(AppDbContext db, IPublicCodeResolver publicCodes)
                 row.Id, row.ListingId, row.AuthorPublicCode, row.AuthorName,
                 BuildAvatarUrl(row.AuthorPublicCode, row.AuthorAvatarUrl, row.AuthorAvatarUpdatedAt),
                 row.Rating, row.Text, row.CreatedAt, row.UpdatedAt,
-                IsEditable: viewer == row.AuthorId && now - row.CreatedAt <= EditWindow));
+                IsEditable: viewer == row.AuthorId && now - row.CreatedAt <= EditWindow,
+                Reply: BuildReply(row.ReplyText, row.RepliedAt)));
         }
 
         var nextCursor = hasMore
@@ -275,7 +277,9 @@ public class ReviewsController(AppDbContext db, IPublicCodeResolver publicCodes)
         int Rating,
         string Text,
         DateTimeOffset CreatedAt,
-        DateTimeOffset? UpdatedAt);
+        DateTimeOffset? UpdatedAt,
+        string? ReplyText,
+        DateTimeOffset? RepliedAt);
 
     private sealed record AuthorRow(string PublicCode, string DisplayName, string? AvatarUrl, DateTimeOffset? UpdatedAt);
 
@@ -287,4 +291,7 @@ public class ReviewsController(AppDbContext db, IPublicCodeResolver publicCodes)
 
     private string? BuildAvatarUrl(string publicCode, string? avatarKey, DateTimeOffset? updatedAt) =>
         avatarKey is null ? null : AvatarUrl.Build(Request, publicCode, updatedAt);
+
+    private static ReviewReplyDto? BuildReply(string? text, DateTimeOffset? repliedAt) =>
+        text is null || repliedAt is null ? null : new ReviewReplyDto(HtmlEncoder.Default.Encode(text), repliedAt.Value);
 }

@@ -18,6 +18,7 @@ public class ReviewConfiguration : IEntityTypeConfiguration<Review>
         b.HasKey(r => r.Id);
 
         b.Property(r => r.Text).HasMaxLength(1000).IsRequired();
+        b.Property(r => r.ReplyText).HasMaxLength(1000);
         b.Property(r => r.IsHidden).HasDefaultValue(false);
 
         // Один отзыв на пару (автор, объявление) — анти-накрутка на уровне БД.
