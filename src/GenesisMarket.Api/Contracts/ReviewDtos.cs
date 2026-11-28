@@ -34,7 +34,43 @@ public record ReviewResponse(
     string Text,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
-    bool IsEditable);
+    bool IsEditable,
+    ReviewReplyDto? Reply = null);
+
+/// <summary>Один серверный ответ продавца на отзыв.</summary>
+public record ReviewReplyDto(string Text, DateTimeOffset RepliedAt);
+
+/// <summary>Создание или замена ответа продавца.</summary>
+public record ShopReviewReplyRequest(
+    string? Text);
+
+public record ShopReviewItemDto(
+    Guid Id,
+    string AuthorName,
+    int Rating,
+    string Text,
+    DateTimeOffset CreatedAt,
+    ShopReviewListingDto? Listing,
+    ReviewReplyDto? Reply);
+
+public record ShopReviewListingDto(Guid Id, string Title, decimal? Price);
+
+public record ShopReviewSummaryDto(
+    double? Average,
+    int Count,
+    IReadOnlyDictionary<string, int> Distribution,
+    int AnsweredCount,
+    int UnansweredCount,
+    int? RecommendPercent,
+    double? ResponseTime,
+    double? DescriptionAccuracy,
+    double? PackagingQuality);
+
+public record ShopReviewsPageResponse(
+    IReadOnlyList<ShopReviewItemDto> Items,
+    int Page,
+    int PageSize,
+    ShopReviewSummaryDto Summary);
 
 /// <summary>Страница отзывов о продавце (курсорная пагинация, скрытые не отдаются).</summary>
 public record ReviewsPageResponse(

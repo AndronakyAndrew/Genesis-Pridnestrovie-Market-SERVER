@@ -32,6 +32,12 @@ public class Review : BaseEntity
     /// <summary>Текст отзыва, до 1000 символов (CHECK на уровне БД).</summary>
     public required string Text { get; set; }
 
+    /// <summary>Единственный ответ продавца на отзыв; хранится как обычный текст.</summary>
+    public string? ReplyText { get; set; }
+
+    /// <summary>Время последней публикации/редактирования ответа.</summary>
+    public DateTimeOffset? RepliedAt { get; set; }
+
     /// <summary>
     /// Скрыт модератором: не отдаётся в публичной выдаче и не влияет на
     /// <see cref="User.AverageRating"/>/<see cref="User.ReviewsCount"/> (пересчёт триггером).
