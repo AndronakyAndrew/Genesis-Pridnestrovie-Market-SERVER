@@ -131,6 +131,7 @@ public record PublicProfileResponse(
     bool EmailVerified = false,
     bool IsInvitedStore = false,
     string? ShopName = null,
+    string? ShopCity = null);
     string? ShopCity = null,
     PublicShopPickupInfoDto? Pickup = null,
     ShopLinksDto? Links = null,

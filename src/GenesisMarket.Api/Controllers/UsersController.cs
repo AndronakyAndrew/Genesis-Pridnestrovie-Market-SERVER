@@ -149,6 +149,7 @@ public class UsersController(
             EmailVerified: user.EmailVerified,
             IsInvitedStore: user.BusinessProfile?.IsInvitedStore ?? false,
             ShopName: user.BusinessProfile?.IsInvitedStore == true ? user.BusinessProfile.ShopName : null,
+            ShopCity: user.BusinessProfile?.IsInvitedStore == true ? user.BusinessProfile.ShopCity : null));
             ShopCity: user.BusinessProfile?.IsInvitedStore == true ? user.BusinessProfile.ShopCity : null,
             Pickup: pickup,
             Links: links,
