@@ -122,6 +122,9 @@
 |---|---|
 | `GET /api/shop/me` | Сведения о своём магазине и публичный код |
 | `GET /api/shop/overview` | Счётчики, ContactReveal статистика, чек-лист и превью |
+| `GET|PUT /api/shop/showcase` | Настройки витрины и порядок закреплённых товаров |
+| `PUT /api/shop/showcase/pinned-listings` | Закрепление до трёх активных объявлений |
+| `POST|DELETE /api/shop/media/banner` | Загрузка/удаление баннера |
 | `GET /api/shop/listings` | Список объявлений с фильтрами и пагинацией |
 | `POST /api/shop/listings/bulk-publish` | Публикация до 100 выбранных объявлений |
 | `POST /api/shop/listings/bulk-bump` | Поднятие до 100 объявлений с индивидуальной проверкой ограничений |
@@ -136,9 +139,6 @@
 
 | Метод и путь | Назначение |
 |---|---|
-| `GET|PUT /api/shop/showcase` | Настройки витрины |
-| `PUT /api/shop/showcase/pinned-listings` | До 3 закреплённых товаров и их порядок |
-| `POST|DELETE /api/shop/media/banner` | Загрузка/удаление баннера; логотип использует аватар |
 | `GET /api/shop/reviews` | Отзывы и сводка; нерассчитываемые метрики равны `null` |
 | `PUT /api/shop/reviews/{id}/reply` | Один ответ магазина на отзыв |
 
@@ -159,6 +159,7 @@
 | 400 | `validation_failed` | Ошибка проверки запроса; подробности в `errors` и `codes` |
 | 400 | `pickup_points_limit`, `pickup_main_required`, `pickup_main_inactive`, `invalid_city`, `pickup_address_required`, `pickup_address_too_long`, `pickup_note_too_long`, `invalid_pickup_hours`, `invalid_pickup_break`, `invalid_conditions_note`, `conditions_note_too_long`, `duplicate_pickup_point_id` | Некорректный список точек самовывоза или условия получения |
 | 400 | `invalid_instagram`, `invalid_website`, `invalid_telegram_username` | Неверная ссылка магазина или Telegram username |
+| 400 | `invalid_showcase_sort`, `pinned_limit`, `duplicate_listing_id` | Неверная сортировка витрины или список закреплений |
 | 400 | `legal_form_required`, `registration_number_required`, `registration_number_format`, `pickup_address_required` | Некорректный/неполный комплект для верификации |
 | 403 | `email_not_verified` | Для подачи на верификацию нужно подтвердить email |
 | 404 | — | Ресурс не найден или принадлежит другому пользователю |
@@ -172,7 +173,7 @@
 
 Все маршруты ниже требуют Bearer-аутентификацию и `Business`; для `Private` возвращается `403 business_account_required`, а анонимный запрос получает `401`. Владелец всегда берётся из текущего пользователя. Ресурс по чужому ID неотличим от отсутствующего и возвращает `not_found`.
 
-`GET /api/shop/me` возвращает `publicCode` из пяти цифр, `shopName`, `city`, `avatarUrl`, `description`, `isInvitedStore`, `listingsCount`, `favoritesCount`, `ratingAverage`, `reviewsCount`, `trustBadges`, `hasOrganization` и `pickupPointsCount`. Счётчик точек включает активные и неактивные точки. `listingsCount` включает все неудалённые объявления владельца; `favoritesCount` — избранное самого владельца аккаунта. При отсутствии отзывов `ratingAverage` и `reviewsCount` равны `null`. Бейджи с ключами `email_verified` и `business_verified` формирует только сервер; подтверждённая почта показывает «Проверенный пользователь», а второй бейдж доступен только для `Verified` с полным комплектом реквизитов.
+`GET /api/shop/me` возвращает `publicCode` из пяти цифр, `shopName`, `city`, `avatarUrl`, `description`, `isInvitedStore`, `listingsCount`, `favoritesCount`, `ratingAverage`, `reviewsCount`, `trustBadges`, `hasOrganization`, `pickupPointsCount` и `pinnedCount`. Счётчики точек и закреплений относятся к текущему магазину; закрепления автоматически снимаются, когда объявление перестаёт быть активным. `listingsCount` включает все неудалённые объявления владельца; `favoritesCount` — избранное самого владельца аккаунта. При отсутствии отзывов `ratingAverage` и `reviewsCount` равны `null`. Бейджи с ключами `email_verified` и `business_verified` формирует только сервер; подтверждённая почта показывает «Проверенный пользователь», а второй бейдж доступен только для `Verified` с полным комплектом реквизитов.
 
 `GET /api/shop/overview` отвечает формой:
 
@@ -197,7 +198,82 @@
 
 Счётчики объявлений не включают мягко удалённые записи. `withoutPhotoCount` считает объявления `draft`, `review` (`PendingReview`) и `active` без изображений. `contactReveals` считает записи журнала раскрытия контактов объявлений магазина за всё время и за скользящие 7/30 дней. Это число событий раскрытия, а не уникальных людей: повторные открытия тоже учитываются. В чек-листе `logo` означает существующий аватар; `publish_drafts` — отсутствие черновиков; `pickup_address` — наличие активной точки, либо непустой legacy `PickupAddress`, если точек ещё нет; `messengers` — Telegram username или флаг Viber/WhatsApp; `photos` — нулевой `withoutPhotoCount`. `working_hours` равен `true`, если у основной точки заданы часы, иначе `false`. У приглашённого магазина без реквизитов остальные пункты считаются так же.
 
-`previewListings` содержит до трёх последних активных объявлений; в шаге 5 закреплённые объявления будут идти первыми. `thumbnailUrl` — публичное превью изображения, `null`, если фото отсутствует.
+`previewListings` содержит до трёх активных объявлений: сначала закреплённые в порядке витрины, затем остальные свежие. `thumbnailUrl` — публичное превью изображения, `null`, если фото отсутствует.
+
+#### Витрина и закреплённые объявления
+
+`GET /api/shop/showcase` возвращает настройки витрины, URL баннера и закрепления в порядке позиции:
+
+```json
+{
+  "defaultSort": "new",
+  "showContactsBlock": true,
+  "showReviewsBlock": true,
+  "bannerUrl": null,
+  "pinnedListingIds": ["<guid>", "<guid>"]
+}
+```
+
+`PUT /api/shop/showcase` обновляет `defaultSort`, `showContactsBlock` и `showReviewsBlock` целиком. `bannerUrl` доступен только для чтения и игнорируется в теле запроса. Новые и существующие бизнес-аккаунты по умолчанию получают `new`, `true`, `true`.
+
+```json
+{
+  "defaultSort": "price_asc",
+  "showContactsBlock": false,
+  "showReviewsBlock": true
+}
+```
+
+Неизвестный `defaultSort` отвечает `400 invalid_showcase_sort`; допустимы только `new | price_asc`.
+
+`PUT /api/shop/showcase/pinned-listings` принимает не более трёх уникальных ID собственных активных объявлений:
+
+```json
+{ "listingIds": ["<guid>", "<guid>"] }
+```
+
+Массив полностью задаёт состав и порядок; пустой массив снимает все закрепления. Чужой, отсутствующий, удалённый или неактивный товар даёт единый `404 not_found`. Более трёх ID — `400 pinned_limit`, дубликат — `400 duplicate_listing_id`. При архивации, продаже или мягком/жёстком удалении закрепление снимается автоматически, включая одиночные и массовые операции. Удаление бизнес-профиля при анонимизации каскадно удаляет закрепления.
+
+Для публичного магазина профиль аддитивно включает `showcase`: `bannerUrl`, `defaultSort`, `showContactsBlock`, `showReviewsBlock`, `pinnedListingIds`. Для личного профиля значение `null`. В ленте продавца `GET /api/listings?seller=<пятизначный-код>` закреплённые активные объявления идут первыми в указанном порядке; остальные сортируются по явно заданному `sort`, а если параметр отсутствует — по `defaultSort` магазина. Курсорная пагинация сохраняет этот порядок. Приватность контактов по-прежнему определяется серверными правилами раскрытия контактов; `showContactsBlock` — только настройка отображения блока на клиенте.
+
+#### Баннер магазина
+
+`POST /api/shop/media/banner` принимает `multipart/form-data`, поле `file`; размер файла — до 5 МБ. Тип определяется по содержимому, изображение обрабатывается тем же конвейером, что и аватар: пересохранение в WebP удаляет EXIF/GPS. Объекты хранятся отдельно в префиксе `shop-banners/`. Успешный ответ — `{ "bannerUrl": "https://…/api/users/by-code/<code>/banner?v=…" }`. `DELETE /api/shop/media/banner` идемпотентен и отвечает `204 No Content`. Публичный адрес баннера доступен по `/api/users/by-code/{code}/banner` и legacy `/api/users/{guid}/banner`; отсутствие баннера — `404`. Физическое удаление старого объекта выполняется через outbox. При анонимизации профиль и закрепления удаляются, а объект баннера ставится в outbox на удаление.
+
+Неверный тип изображения — `400`; превышение 5 МБ — `413`; аккаунт `Private` получает `403 business_account_required`. В DTO витрины и профиля клиент не может передать статус проверки, trust-поля или бейджи.
+
+#### Объявления магазина
+
+`GET /api/shop/listings` принимает `status=draft|review|active|sold|archived|rejected`, строку поиска `q`, `sort=new|price_asc`, `page` (с 1) и `pageSize` (по умолчанию 20, максимум 50). Неизвестные значения и page/pageSize меньше 1 дают `400 validation_failed`. Для `price_asc` пустая цена идёт после заполненных; внутри равной цены порядок — сначала новые. Ответ:
+
+```json
+{
+  "items": [{
+    "id": "<guid>", "publicCode": null, "title": "Товар", "category": "home",
+    "price": 250, "priceType": "Fixed", "status": "active", "city": "Tiraspol",
+    "createdAt": "…", "archivesAt": "…", "hasPhoto": true, "thumbnailUrl": "https://…"
+  }],
+  "total": 3, "page": 1, "pageSize": 20,
+  "counts": { "all": 8, "draft": 2, "review": 1, "active": 3, "sold": 1, "archived": 1, "rejected": 0 }
+}
+```
+
+У объявления нет отдельного пятизначного публичного кода, поэтому `publicCode` пока `null`. `archivesAt` вычисляет сервер для `active` как `coalesce(BumpedAt, PublishedAt, CreatedAt) + CatalogHygiene:ArchiveAfterDays`; для остальных статусов он `null`. `review` соответствует сохранённому статусу `PendingReview`. Постмодерация сохраняет фактический `active` и не меняет вкладку состояния объявления.
+
+Массовые запросы принимают `{ "ids": ["<guid>"] }`. Пустой список — `400 validation_failed`; больше 100 элементов запроса — `400 bulk_limit_exceeded`. Дубликаты схлопываются, ответ содержит ровно одну запись на уникальный ID в порядке первого появления:
+
+```json
+{
+  "items": [
+    { "id": "<guid>", "ok": true, "reason": null, "status": "active", "retryAt": null },
+    { "id": "<guid>", "ok": true, "reason": "moderation_required", "status": "review", "retryAt": null },
+    { "id": "<guid>", "ok": false, "reason": "bump_cooldown", "status": "active", "retryAt": "…" },
+    { "id": "<guid>", "ok": true, "reason": null, "status": null, "retryAt": null }
+  ]
+}
+```
+
+Доступные операции: `POST /api/shop/listings/bulk-publish`, `bulk-bump`, `bulk-archive`, `bulk-delete`. Действия не атомарны: отказ одного ID не отменяет остальные. Стабильные причины: `not_found`, `invalid_status`, `missing_requirements`, `bump_cooldown`, `moderation_required`. `moderation_required` — успешная публикация, ожидающая решения модератора: при премодерации сохранённый статус `review`; при постмодерации возвращается фактический статус `active` вместе с причиной `moderation_required`. Отсутствие фотографии само по себе не запрещает публикацию: применяется та же оценка риска и модерация, что и в одиночном маршруте. `retryAt` задаётся только для `bump_cooldown` и использует `CatalogHygiene:BumpCooldownDays`. `bulk-delete` выполняет мягкое удаление через `DeletedAt`, сохраняет строку и историю, скрывает её обычным query-фильтром и возвращает `status: null`; активное объявление перед скрытием переводится в архив для снятия с публикации в Telegram.
 
 #### Точки самовывоза
 
@@ -280,7 +356,7 @@ WHERE NULLIF(btrim(bp."PickupAddress"), '') IS NOT NULL
 
 #### Дополнение публичного профиля магазина
 
-Существующие публичные профили по GUID и пятизначному коду сохраняют все прежние поля. Аддитивно возвращаются `pickup` и `links`. `pickup` содержит только активные точки, основная идёт первой. Если активных точек нет, `pickup: null`. `links` для Business-профиля — объект, даже если оба поля пусты; для частного профиля — `null`.
+Существующие публичные профили по GUID и пятизначному коду сохраняют все прежние поля. Аддитивно возвращаются `pickup`, `links` и `showcase`. `pickup` содержит только активные точки, основная идёт первой. Если активных точек нет, `pickup: null`. `links` и `showcase` для Business-профиля — объекты, даже если значения не заданы; для частного профиля — `null`. `showcase` содержит `bannerUrl`, `defaultSort`, `showContactsBlock`, `showReviewsBlock`, `pinnedListingIds`. Клиентские DTO не содержат trust-полей.
 
 ```json
 {
@@ -294,40 +370,16 @@ WHERE NULLIF(btrim(bp."PickupAddress"), '') IS NOT NULL
     }],
     "conditionsNote": "После подтверждения заказа"
   },
-  "links": { "instagram": "shop_name", "website": "https://example.md" }
+  "links": { "instagram": "shop_name", "website": "https://example.md" },
+  "showcase": {
+    "bannerUrl": "https://…/api/users/by-code/12345/banner?v=…",
+    "defaultSort": "new",
+    "showContactsBlock": true,
+    "showReviewsBlock": true,
+    "pinnedListingIds": ["<guid>"]
+  }
 }
 ```
-
-`GET /api/shop/listings` принимает `status=draft|review|active|sold|archived|rejected`, строку поиска `q`, `sort=new|price_asc`, `page` (с 1) и `pageSize` (по умолчанию 20, максимум 50). Неизвестные значения и page/pageSize меньше 1 дают `400 validation_failed`. Для `price_asc` пустая цена идёт после заполненных; внутри равной цены порядок — сначала новые. Ответ:
-
-```json
-{
-  "items": [{
-    "id": "<guid>", "publicCode": null, "title": "Товар", "category": "home",
-    "price": 250, "priceType": "Fixed", "status": "active", "city": "Tiraspol",
-    "createdAt": "…", "archivesAt": "…", "hasPhoto": true, "thumbnailUrl": "https://…"
-  }],
-  "total": 3, "page": 1, "pageSize": 20,
-  "counts": { "all": 8, "draft": 2, "review": 1, "active": 3, "sold": 1, "archived": 1, "rejected": 0 }
-}
-```
-
-У объявления нет отдельного пятизначного публичного кода, поэтому `publicCode` пока `null`. `archivesAt` вычисляет сервер для `active` как `coalesce(BumpedAt, PublishedAt, CreatedAt) + CatalogHygiene:ArchiveAfterDays`; для остальных статусов он `null`. `review` соответствует сохранённому статусу `PendingReview`. Постмодерация сохраняет фактический `active` и не меняет вкладку состояния объявления.
-
-Массовые запросы принимают `{ "ids": ["<guid>"] }`. Пустой список — `400 validation_failed`; больше 100 элементов запроса — `400 bulk_limit_exceeded`. Дубликаты схлопываются, ответ содержит ровно одну запись на уникальный ID в порядке первого появления:
-
-```json
-{
-  "items": [
-    { "id": "<guid>", "ok": true, "reason": null, "status": "active", "retryAt": null },
-    { "id": "<guid>", "ok": true, "reason": "moderation_required", "status": "review", "retryAt": null },
-    { "id": "<guid>", "ok": false, "reason": "bump_cooldown", "status": "active", "retryAt": "…" },
-    { "id": "<guid>", "ok": true, "reason": null, "status": null, "retryAt": null }
-  ]
-}
-```
-
-Доступные операции: `POST /api/shop/listings/bulk-publish`, `bulk-bump`, `bulk-archive`, `bulk-delete`. Действия не атомарны: отказ одного ID не отменяет остальные. Стабильные причины: `not_found`, `invalid_status`, `missing_requirements`, `bump_cooldown`, `moderation_required`. `moderation_required` — успешная публикация, ожидающая решения модератора: при премодерации сохранённый статус `review`; при постмодерации возвращается фактический статус `active` вместе с причиной `moderation_required`. Отсутствие фотографии само по себе не запрещает публикацию: применяется та же оценка риска и модерация, что и в одиночном маршруте. `retryAt` задаётся только для `bump_cooldown` и использует `CatalogHygiene:BumpCooldownDays`. `bulk-delete` выполняет мягкое удаление через `DeletedAt`, сохраняет строку и историю, скрывает её обычным query-фильтром и возвращает `status: null`; активное объявление перед скрытием переводится в архив для снятия с публикации в Telegram.
 
 #### Существующие маршруты, используемые кабинетом
 
