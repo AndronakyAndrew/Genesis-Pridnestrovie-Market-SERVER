@@ -45,6 +45,14 @@ public sealed class ShopReviewsTests(AuthApiFactory factory) : IClassFixture<Aut
             Assert.Equal(450m, item.GetProperty("listing").GetProperty("price").GetDecimal());
         }
 
+        using (var shopReviews = JsonDocument.Parse(await (await client.GetAsync("/api/shop/reviews"))
+                   .Content.ReadAsStringAsync()))
+        {
+            Assert.Equal("Спасибо за покупку! Рады видеть вас: «Лавка» & сыновья",
+                shopReviews.RootElement.GetProperty("items")[0].GetProperty("reply")
+                    .GetProperty("text").GetString());
+        }
+
         var code = await PublicCodeAsync(shopId);
         var publicClient = factory.CreateClient();
         using (var publicReviews = JsonDocument.Parse(await (await publicClient
