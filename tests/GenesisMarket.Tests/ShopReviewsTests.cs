@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Text.Encodings.Web;
 using System.Net.Http.Json;
 using System.Text.Json;
 using GenesisMarket.Api.Accounts;
@@ -27,12 +26,12 @@ public sealed class ShopReviewsTests(AuthApiFactory factory) : IClassFixture<Aut
 
         var first = await client.PutAsJsonAsync($"/api/shop/reviews/{reviewId}/reply", new
         {
-            text = "  Спасибо   за <b>покупку</b>!\nБудем рады снова  "
+            text = "Спасибо за покупку! Рады видеть вас: «Лавка» & сыновья"
         });
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         using (var firstBody = JsonDocument.Parse(await first.Content.ReadAsStringAsync()))
         {
-            Assert.Equal(HtmlEncoder.Default.Encode("Спасибо за <b>покупку</b>! Будем рады снова"),
+            Assert.Equal("Спасибо за покупку! Рады видеть вас: «Лавка» & сыновья",
                 firstBody.RootElement.GetProperty("text").GetString());
             Assert.True(firstBody.RootElement.GetProperty("repliedAt").GetDateTimeOffset() > DateTimeOffset.MinValue);
         }
@@ -47,17 +46,55 @@ public sealed class ShopReviewsTests(AuthApiFactory factory) : IClassFixture<Aut
         }
 
         var code = await PublicCodeAsync(shopId);
-        using (var publicReviews = JsonDocument.Parse(await (await factory.CreateClient()
+        var publicClient = factory.CreateClient();
+        using (var publicReviews = JsonDocument.Parse(await (await publicClient
                    .GetAsync($"/api/users/by-code/{code}/reviews")).Content.ReadAsStringAsync()))
         {
             var reply = publicReviews.RootElement.GetProperty("items")[0].GetProperty("reply");
-            Assert.Equal(HtmlEncoder.Default.Encode("Спасибо за <b>покупку</b>! Будем рады снова"), reply.GetProperty("text").GetString());
+            Assert.Equal("Спасибо за покупку! Рады видеть вас: «Лавка» & сыновья",
+                reply.GetProperty("text").GetString());
+        }
+        using (var publicGuidReviews = JsonDocument.Parse(await (await publicClient
+                   .GetAsync($"/api/users/{shopId:D}/reviews")).Content.ReadAsStringAsync()))
+        {
+            Assert.Equal("Спасибо за покупку! Рады видеть вас: «Лавка» & сыновья",
+                publicGuidReviews.RootElement.GetProperty("items")[0].GetProperty("reply")
+                    .GetProperty("text").GetString());
+        }
+
+        const string scriptText = "<script>alert('x')</script>";
+        var scriptReply = await client.PutAsJsonAsync(
+            $"/api/shop/reviews/{reviewId}/reply", new { text = scriptText });
+        Assert.Equal(HttpStatusCode.OK, scriptReply.StatusCode);
+        using (var scriptPutBody = JsonDocument.Parse(await scriptReply.Content.ReadAsStringAsync()))
+            Assert.Equal(scriptText, scriptPutBody.RootElement.GetProperty("text").GetString());
+
+        using (var shopScriptReviews = JsonDocument.Parse(await (await client.GetAsync("/api/shop/reviews"))
+                   .Content.ReadAsStringAsync()))
+            Assert.Equal(scriptText, shopScriptReviews.RootElement.GetProperty("items")[0]
+                .GetProperty("reply").GetProperty("text").GetString());
+
+        using (var publicScriptReviews = JsonDocument.Parse(await (await publicClient
+                   .GetAsync($"/api/users/by-code/{code}/reviews")).Content.ReadAsStringAsync()))
+            Assert.Equal(scriptText, publicScriptReviews.RootElement.GetProperty("items")[0]
+                .GetProperty("reply").GetProperty("text").GetString());
+
+        using (var publicScriptGuidReviews = JsonDocument.Parse(await (await publicClient
+                   .GetAsync($"/api/users/{shopId:D}/reviews")).Content.ReadAsStringAsync()))
+            Assert.Equal(scriptText, publicScriptGuidReviews.RootElement.GetProperty("items")[0]
+                .GetProperty("reply").GetProperty("text").GetString());
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var saved = await db.Reviews.SingleAsync(r => r.Id == reviewId);
+            Assert.Equal(scriptText, saved.ReplyText);
         }
 
         var replacement = await client.PutAsJsonAsync($"/api/shop/reviews/{reviewId}/reply", new { text = "Новый ответ" });
         Assert.Equal(HttpStatusCode.OK, replacement.StatusCode);
         using (var replacementBody = JsonDocument.Parse(await replacement.Content.ReadAsStringAsync()))
-            Assert.Equal(HtmlEncoder.Default.Encode("Новый ответ"), replacementBody.RootElement.GetProperty("text").GetString());
+            Assert.Equal("Новый ответ", replacementBody.RootElement.GetProperty("text").GetString());
 
         Assert.Equal(HttpStatusCode.NoContent,
             (await client.DeleteAsync($"/api/shop/reviews/{reviewId}/reply")).StatusCode);
