@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using System.Text.Encodings.Web;
 using GenesisMarket.Api.Auth;
 using GenesisMarket.Api.Contracts;
 using GenesisMarket.Api.Listings;
@@ -293,5 +292,5 @@ public class ReviewsController(AppDbContext db, IPublicCodeResolver publicCodes)
         avatarKey is null ? null : AvatarUrl.Build(Request, publicCode, updatedAt);
 
     private static ReviewReplyDto? BuildReply(string? text, DateTimeOffset? repliedAt) =>
-        text is null || repliedAt is null ? null : new ReviewReplyDto(HtmlEncoder.Default.Encode(text), repliedAt.Value);
+        text is null || repliedAt is null ? null : new ReviewReplyDto(text, repliedAt.Value);
 }
