@@ -1,4 +1,3 @@
-using System.Text.Encodings.Web;
 using System.Text.RegularExpressions;
 using GenesisMarket.Api.Contracts;
 using GenesisMarket.Api.Security;
@@ -140,7 +139,7 @@ public sealed class ShopReviewsController(AppDbContext db) : ApiControllerBase
         review.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
 
-        return Ok(new ReviewReplyDto(HtmlEncoder.Default.Encode(text), now));
+        return Ok(new ReviewReplyDto(text, now));
     }
 
     [HttpDelete("{id:guid}/reply")]
@@ -188,7 +187,7 @@ public sealed class ShopReviewsController(AppDbContext db) : ApiControllerBase
     private static ReviewReplyDto? BuildReply(string? text, DateTimeOffset? repliedAt) =>
         text is null || repliedAt is null
             ? null
-            : new ReviewReplyDto(HtmlEncoder.Default.Encode(text), repliedAt.Value);
+            : new ReviewReplyDto(text, repliedAt.Value);
 
     private sealed record ReviewRow(
         Guid Id, string AuthorName, int Rating, string Text, DateTimeOffset CreatedAt,
