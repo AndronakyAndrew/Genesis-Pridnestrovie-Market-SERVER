@@ -33,12 +33,10 @@ public sealed class CatalogHygieneService(
     public async Task<HygieneResult> RunAsync(CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        // «Возраст» объявления считаем от последнего поднятия, с откатом на публикацию/создание.
-        var archiveCutoff = now.AddDays(-_o.ArchiveAfterDays);
-        var warnCutoff = now.AddDays(-(_o.ArchiveAfterDays - _o.WarnBeforeDays));
+        var warnAt = now.AddDays(_o.WarnBeforeDays);
 
-        var archived = await ArchiveExpiredAsync(archiveCutoff, now, ct);
-        var warned = await WarnUpcomingAsync(archiveCutoff, warnCutoff, now, ct);
+        var archived = await ArchiveExpiredAsync(now, ct);
+        var warned = await WarnUpcomingAsync(now, warnAt, ct);
 
         if (archived > 0 || warned > 0)
             logger.LogInformation(
@@ -47,8 +45,8 @@ public sealed class CatalogHygieneService(
         return new HygieneResult(archived, warned);
     }
 
-    /// <summary>Active с coalesce(BumpedAt, PublishedAt, CreatedAt) старше порога → Archived. Батчами.</summary>
-    private async Task<int> ArchiveExpiredAsync(DateTimeOffset archiveCutoff, DateTimeOffset now, CancellationToken ct)
+    /// <summary>Active с истёкшим сроком (явное продление или базовая дата) → Archived. Батчами.</summary>
+    private async Task<int> ArchiveExpiredAsync(DateTimeOffset now, CancellationToken ct)
     {
         var total = 0;
         while (true)
@@ -57,7 +55,7 @@ public sealed class CatalogHygieneService(
 
             var batch = await db.Listings
                 .Where(l => l.Status == ListingStatus.Active &&
-                            (l.BumpedAt ?? l.PublishedAt ?? l.CreatedAt) < archiveCutoff)
+                            (l.ArchiveAt ?? (l.BumpedAt ?? l.PublishedAt ?? l.CreatedAt).AddDays(_o.ArchiveAfterDays)) < now)
                 .OrderBy(l => l.Id)
                 .Take(_o.BatchSize)
                 .ToListAsync(ct);
@@ -93,8 +91,7 @@ public sealed class CatalogHygieneService(
     /// Active, ещё не предупреждённые, у которых до архивации осталось ≤ WarnBeforeDays
     /// (но срок ещё не наступил): кладём уведомление в outbox и помечаем. Батчами.
     /// </summary>
-    private async Task<int> WarnUpcomingAsync(
-        DateTimeOffset archiveCutoff, DateTimeOffset warnCutoff, DateTimeOffset now, CancellationToken ct)
+    private async Task<int> WarnUpcomingAsync(DateTimeOffset now, DateTimeOffset warnAt, CancellationToken ct)
     {
         var total = 0;
         while (true)
@@ -104,8 +101,8 @@ public sealed class CatalogHygieneService(
             var batch = await db.Listings
                 .Where(l => l.Status == ListingStatus.Active &&
                             l.ArchiveWarningAt == null &&
-                            (l.BumpedAt ?? l.PublishedAt ?? l.CreatedAt) < warnCutoff &&
-                            (l.BumpedAt ?? l.PublishedAt ?? l.CreatedAt) >= archiveCutoff)
+                            (l.ArchiveAt ?? (l.BumpedAt ?? l.PublishedAt ?? l.CreatedAt).AddDays(_o.ArchiveAfterDays)) <= warnAt &&
+                            (l.ArchiveAt ?? (l.BumpedAt ?? l.PublishedAt ?? l.CreatedAt).AddDays(_o.ArchiveAfterDays)) >= now)
                 .OrderBy(l => l.Id)
                 .Take(_o.BatchSize)
                 .ToListAsync(ct);
@@ -115,8 +112,8 @@ public sealed class CatalogHygieneService(
 
             foreach (var listing in batch)
             {
-                var basis = listing.BumpedAt ?? listing.PublishedAt ?? listing.CreatedAt;
-                var archiveAt = basis.AddDays(_o.ArchiveAfterDays);
+                var archiveAt = listing.ArchiveAt ??
+                    (listing.BumpedAt ?? listing.PublishedAt ?? listing.CreatedAt).AddDays(_o.ArchiveAfterDays);
 
                 // Уведомление автора — через outbox в той же транзакции (доставит диспетчер).
                 // В payload только идентификаторы: адресата и текст обработчик соберёт из БД.

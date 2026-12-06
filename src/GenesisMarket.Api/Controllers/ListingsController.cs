@@ -730,6 +730,38 @@ public class ListingsController(
         return Ok(await ToResponseAsync(listing, await RevealCountAsync(listing.Id, ct)));
     }
 
+    /// <summary>Продлить срок активного объявления, не меняя его позицию в каталоге.</summary>
+    [Authorize]
+    [HttpPost("{id:guid}/extend")]
+    public async Task<ActionResult<ListingResponse>> Extend(Guid id, CancellationToken ct)
+    {
+        var userId = CurrentUserId()!.Value;
+        var now = DateTimeOffset.UtcNow;
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var listing = (await db.Listings
+            .FromSql($"SELECT * FROM listings WHERE \"Id\" = {id} FOR UPDATE")
+            .IgnoreQueryFilters()
+            .ToListAsync(ct)).FirstOrDefault();
+
+        if (listing is null || listing.DeletedAt is not null || listing.OwnerId != userId)
+            return Problem(title: "Объявление не найдено", statusCode: StatusCodes.Status404NotFound);
+        if (listing.Status != ListingStatus.Active)
+            return Problem(title: "Продлить можно только активное объявление",
+                statusCode: StatusCodes.Status409Conflict);
+
+        var currentArchiveAt = listing.ArchiveAt ??
+            (listing.BumpedAt ?? listing.PublishedAt ?? listing.CreatedAt).AddDays(hygiene.Value.ArchiveAfterDays);
+        if (currentArchiveAt > now.AddDays(hygiene.Value.ExtendWindowDays))
+            return Problem(title: $"Продлить срок можно за {hygiene.Value.ExtendWindowDays} дн. до архивации",
+                statusCode: StatusCodes.Status409Conflict);
+
+        listing.ExtendArchive(now.AddDays(hygiene.Value.ArchiveAfterDays), now);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return Ok(await ToResponseAsync(listing, await RevealCountAsync(listing.Id, ct)));
+    }
+
     /// <summary>
     /// Отметить объявление проданным: Active → Sold. Оно остаётся доступным по прямой
     /// ссылке (там отзывы и история), но уходит из каталога и получает noindex на фронте.
@@ -1280,8 +1312,8 @@ public class ListingsController(
     {
         if (l.Status != ListingStatus.Active)
             return null;
-        var basis = l.BumpedAt ?? l.PublishedAt ?? l.CreatedAt;
-        var archiveAt = basis.AddDays(hygiene.Value.ArchiveAfterDays);
+        var archiveAt = l.ArchiveAt ??
+            (l.BumpedAt ?? l.PublishedAt ?? l.CreatedAt).AddDays(hygiene.Value.ArchiveAfterDays);
         var remaining = (archiveAt - DateTimeOffset.UtcNow).TotalDays;
         return (int)Math.Max(0, Math.Ceiling(remaining));
     }

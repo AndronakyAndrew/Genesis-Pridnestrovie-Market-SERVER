@@ -106,6 +106,9 @@ public class Listing : BaseEntity, IOwnedResource
     /// </summary>
     public DateTimeOffset? BumpedAt { get; private set; }
 
+    /// <summary>Явный срок архивации после отдельного продления; не влияет на позицию в каталоге.</summary>
+    public DateTimeOffset? ArchiveAt { get; private set; }
+
     /// <summary>Момент ухода в архив. Нужен для окна восстановления (90 дней).</summary>
     public DateTimeOffset? ArchivedAt { get; private set; }
 
@@ -235,6 +238,7 @@ public class Listing : BaseEntity, IOwnedResource
 
         Status = mode == PublishMode.PreReview ? ListingStatus.PendingReview : ListingStatus.Active;
         PublishedAt = now;
+        ArchiveAt = null;
         if (Status == ListingStatus.Active)
             BumpedAt = now;
 
@@ -384,6 +388,18 @@ public class Listing : BaseEntity, IOwnedResource
             throw new InvalidOperationException($"Поднять можно только активное объявление (текущий статус: {Status}).");
 
         BumpedAt = now;
+        ArchiveAt = null;
+        ArchiveWarningAt = null;
+        UpdatedAt = now;
+    }
+
+    /// <summary>Продлить срок активного объявления без изменения позиции в каталоге.</summary>
+    public void ExtendArchive(DateTimeOffset archiveAt, DateTimeOffset now)
+    {
+        if (Status != ListingStatus.Active)
+            throw new InvalidOperationException($"Продлить можно только активное объявление (текущий статус: {Status}).");
+
+        ArchiveAt = archiveAt;
         ArchiveWarningAt = null;
         UpdatedAt = now;
     }
@@ -438,6 +454,7 @@ public class Listing : BaseEntity, IOwnedResource
 
         Status = ListingStatus.Active;
         SoldAt = null;
+        ArchiveAt = null;
         UpdatedAt = now;
     }
 
@@ -454,6 +471,7 @@ public class Listing : BaseEntity, IOwnedResource
 
         Status = mode == PublishMode.PreReview ? ListingStatus.PendingReview : ListingStatus.Active;
         ArchivedAt = null;
+        ArchiveAt = null;
         if (Status == ListingStatus.Active)
         {
             BumpedAt = now;

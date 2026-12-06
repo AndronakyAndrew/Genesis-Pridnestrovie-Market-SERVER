@@ -548,12 +548,16 @@ dotnet ef database update  -p src/GenesisMarket.Infrastructure -s src/GenesisMar
 - **Все переходы жизненного цикла — только доменными методами `Listing`** (`Publish`, `Bump`, `Archive`,
   `MarkArchiveWarned`, `MarkSold`, `ReactivateFromSold`, `RestoreFromArchive`); контроллер больше не пишет
   `listing.Status = …` напрямую. Новые метки: `BumpedAt`, `ArchivedAt`, `SoldAt`, `ArchiveWarningAt`.
-- **Автоархивация (Quartz, раз в сутки).** `Active` с `coalesce(BumpedAt, PublishedAt, CreatedAt)` старше
-  `ArchiveAfterDays` (30) → `Archived`. За `WarnBeforeDays` (3) дня до этого автору уходит уведомление
-  через Outbox со ссылкой «продлить» (поднятие). Срок — в конфигурации (`CatalogHygiene`).
+- **Автоархивация (Quartz, раз в сутки).** `Active` с истёкшим `ArchiveAt` или с
+  `coalesce(BumpedAt, PublishedAt, CreatedAt) + ArchiveAfterDays` → `Archived`. За `WarnBeforeDays` (3)
+  дня до этого автору уходит уведомление через Outbox со ссылкой «продлить». Срок — в конфигурации
+  (`CatalogHygiene`).
 - **`POST /api/listings/{id}/bump`** — обновляет `BumpedAt` (объявление всплывает в каталоге). Бесплатно,
   не чаще раза в `BumpCooldownDays` (7). Лимит проверяется **под блокировкой строки** (`SELECT … FOR UPDATE`
   в транзакции) — два параллельных запроса не поднимут дважды; превышение лимита → `429` с `Retry-After`.
+- **`POST /api/listings/{id}/extend`** — продлевает активное объявление на `ArchiveAfterDays`, когда до
+  архивации осталось не больше `ExtendWindowDays`. Хранит срок отдельно в `ArchiveAt`, не меняя `BumpedAt`
+  и позицию объявления в каталоге.
 - **Сортировка каталога по умолчанию — `coalesce(BumpedAt, PublishedAt, CreatedAt) DESC`** (токен `bumped`;
   `sort=new` остаётся отдельной опцией по `CreatedAt`). Частичный индекс по выражению под keyset-пагинацию.
 - **`POST /api/listings/{id}/mark-sold`** — `Active → Sold`. Объявление остаётся по прямой ссылке (там отзывы
