@@ -16,6 +16,9 @@ public sealed class CatalogHygieneOptions
     /// <summary>За сколько дней до архивации автору уходит предупреждение со ссылкой «продлить».</summary>
     public int WarnBeforeDays { get; set; } = 3;
 
+    /// <summary>За сколько дней до архивации владелец может продлить срок вручную.</summary>
+    public int ExtendWindowDays { get; set; } = 5;
+
     /// <summary>Не чаще одного поднятия в стольких днях на объявление.</summary>
     public int BumpCooldownDays { get; set; } = 7;
 
