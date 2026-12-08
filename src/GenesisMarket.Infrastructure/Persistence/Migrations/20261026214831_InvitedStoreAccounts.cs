@@ -60,11 +60,12 @@ namespace GenesisMarket.Infrastructure.Persistence.Migrations
             // legal and moderation field; only their durable store marker is added.
             migrationBuilder.Sql("""
                 WITH accepted AS (
-                    SELECT DISTINCT ON ("AcceptedByUserId")
-                        "AcceptedByUserId" AS "UserId", "ShopName", "City", "AcceptedAt"
-                    FROM seller_invitations
-                    WHERE "Status" = 'Accepted' AND "AcceptedByUserId" IS NOT NULL
-                    ORDER BY "AcceptedByUserId", "AcceptedAt", "Id"
+                    SELECT DISTINCT ON (si."AcceptedByUserId")
+                        si."AcceptedByUserId" AS "UserId", si."ShopName", si."City", si."AcceptedAt"
+                    FROM seller_invitations si
+                    JOIN users u ON u."Id" = si."AcceptedByUserId"
+                    WHERE si."Status" = 'Accepted' AND si."AcceptedByUserId" IS NOT NULL
+                    ORDER BY si."AcceptedByUserId", si."AcceptedAt", si."Id"
                 )
                 UPDATE business_profiles AS bp
                 SET "AccountType" = 'Business',
@@ -74,11 +75,12 @@ namespace GenesisMarket.Infrastructure.Persistence.Migrations
                 WHERE bp."UserId" = accepted."UserId";
 
                 WITH accepted AS (
-                    SELECT DISTINCT ON ("AcceptedByUserId")
-                        "AcceptedByUserId" AS "UserId", "ShopName", "City", "AcceptedAt"
-                    FROM seller_invitations
-                    WHERE "Status" = 'Accepted' AND "AcceptedByUserId" IS NOT NULL
-                    ORDER BY "AcceptedByUserId", "AcceptedAt", "Id"
+                    SELECT DISTINCT ON (si."AcceptedByUserId")
+                        si."AcceptedByUserId" AS "UserId", si."ShopName", si."City", si."AcceptedAt"
+                    FROM seller_invitations si
+                    JOIN users u ON u."Id" = si."AcceptedByUserId"
+                    WHERE si."Status" = 'Accepted' AND si."AcceptedByUserId" IS NOT NULL
+                    ORDER BY si."AcceptedByUserId", si."AcceptedAt", si."Id"
                 )
                 INSERT INTO business_profiles
                     ("UserId", "AccountType", "ShopName", "ShopCity", "IsInvitedStore",
