@@ -93,7 +93,7 @@ services:
       Smtp__User: ${SMTP_USER}
       Smtp__Password: ${SMTP_PASSWORD}
       Smtp__From: ${SMTP_FROM:-no-reply@genesis-hq.com}
-      Smtp__FromName: ${SMTP_FROM_NAME:-Местная площадка Genesis}
+      Smtp__FromName: ${SMTP_FROM_NAME:-Genesis Маркет}
       Smtp__UseSsl: ${SMTP_USE_SSL:-true}
       # Resend (уведомления о новых обращениях формы обратной связи).
       # Домен отправителя должен быть подтверждён в панели Resend (DNS: SPF/DKIM/DMARC).
@@ -119,7 +119,7 @@ services:
       # SEO: публичный адрес сайта для канонических ссылок, sitemap, og-тегов и JSON-LD.
       # Пусто -> SEO-эндпоинты отдают 503 (индексировать нечего). Обычно = адресу фронтенда.
       Seo__WebBaseUrl: ${SEO_WEB_BASE_URL}
-      Seo__SiteName: ${SEO_SITE_NAME:-Местная площадка Genesis}
+      Seo__SiteName: ${SEO_SITE_NAME:-Genesis Маркет}
       # Алиас на тот же адрес одной переменной (используется, если Seo__WebBaseUrl пуст).
       SITE_BASE_URL: ${SITE_BASE_URL:-}
       # Что обязательно для публикации: None | Email | Phone | Both.

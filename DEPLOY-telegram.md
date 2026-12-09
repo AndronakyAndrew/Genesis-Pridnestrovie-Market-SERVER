@@ -306,7 +306,7 @@ cd /home/ceo_andrey/Genesis-Pridnestrovie-Market-SERVER
 SSH-сессии.
 
 `.env` читается через `scripts/load-env.sh`, а не `source .env`: значения вроде
-`SMTP_FROM_NAME=Местная площадка Genesis` shell разбирает как команды.
+`SMTP_FROM_NAME=Genesis Маркет` shell разбирает как команды.
 Скрипт идемпотентен и выдаёт в том числе права на sequence `link_clicks` (identity).
 
 ---
