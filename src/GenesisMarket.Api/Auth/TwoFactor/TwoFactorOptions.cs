@@ -6,7 +6,7 @@ public sealed class TwoFactorOptions
     public const string Section = "TwoFactor";
 
     /// <summary>Имя сервиса в приложении-аутентификаторе.</summary>
-    public string Issuer { get; set; } = "Местная площадка Genesis";
+    public string Issuer { get; set; } = "Genesis Маркет";
 
     /// <summary>Сколько живёт незавершённый вход (пароль принят, ждём код), минуты.</summary>
     public int ChallengeMinutes { get; set; } = 5;

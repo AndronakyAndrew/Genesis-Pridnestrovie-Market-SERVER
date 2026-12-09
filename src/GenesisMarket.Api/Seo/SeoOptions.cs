@@ -17,7 +17,7 @@ public sealed class SeoOptions
     public string WebBaseUrl { get; set; } = "";
 
     /// <summary>Название площадки для суффикса &lt;title&gt; и поля seller/publisher в JSON-LD.</summary>
-    public string SiteName { get; set; } = "Местная площадка Genesis";
+    public string SiteName { get; set; } = "Genesis Маркет";
 
     // OgImageTtlDays удалён вместе с presigned-ссылкой в og:image: превью отдаётся
     // публичным адресом {WebBaseUrl}/api/img/..., у которого нет срока годности.

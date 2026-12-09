@@ -61,13 +61,13 @@ public sealed class VerificationEmailRenderer
             .Replace("{{LOGO_URL}}", $"cid:{LogoContentId}");
 
         var text =
-            $"Местная площадка Genesis — {copy.Title.ToLowerInvariant()}\n\n" +
+            $"Genesis Маркет — {copy.Title.ToLowerInvariant()}\n\n" +
             $"Ваш код: {code}\n" +
             $"Действует {CodeTtlMinutes} минут.\n\n" +
             $"Никому не сообщайте этот код. {copy.Ignore}";
 
         return new RenderedEmail(
-            $"Местная площадка Genesis — {copy.Title.ToLowerInvariant()}",
+            $"Genesis Маркет — {copy.Title.ToLowerInvariant()}",
             html,
             text,
             new InlineImage(LogoContentId, _logo, "image/png"));

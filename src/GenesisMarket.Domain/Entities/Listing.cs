@@ -101,8 +101,7 @@ public class Listing : BaseEntity, IOwnedResource
     /// <summary>
     /// Момент последнего поднятия («bump»). По нему (с откатом на <see cref="PublishedAt"/>)
     /// строится сортировка каталога по умолчанию и отсчёт срока автоархивации.
-    /// Меняется только доменными методами (<see cref="Bump"/>, <see cref="Publish"/>,
-    /// <see cref="RestoreFromArchive"/>).
+    /// Меняется только доменными методами (<see cref="Bump"/>, <see cref="Publish"/>).
     /// </summary>
     public DateTimeOffset? BumpedAt { get; private set; }
 
@@ -471,8 +470,9 @@ public class Listing : BaseEntity, IOwnedResource
     }
 
     /// <summary>
-    /// Восстановление из архива: Archived → Active | PendingReview. При возврате в каталог
-    /// объявление получает свежий <see cref="BumpedAt"/> (обнуляет отсчёт архивации).
+    /// Восстановление из архива: Archived → Active | PendingReview. Восстановление
+    /// не является поднятием: <see cref="BumpedAt"/> очищается, а позиция в каталоге
+    /// сохраняется на основе исходной публикации.
     /// Режим проверки (<paramref name="mode"/>) даёт та же политика модерации, что и при
     /// публикации; соблюдение окна (90 дней с <see cref="ArchivedAt"/>) — забота вызывающего.
     /// </summary>
@@ -486,7 +486,7 @@ public class Listing : BaseEntity, IOwnedResource
         ArchiveAt = null;
         if (Status == ListingStatus.Active)
         {
-            BumpedAt = now;
+            BumpedAt = null;
             ArchiveWarningAt = null;
         }
 

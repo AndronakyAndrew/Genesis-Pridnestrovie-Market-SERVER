@@ -153,6 +153,10 @@ public class CatalogHygieneTests(AuthApiFactory factory) : IClassFixture<AuthApi
         var id = await factory.SeedListingAsync(owner, category: Category.Home);
         var client = await AuthedClient(email);
 
+        // Было реальное поднятие до архивации: восстановление не должно сохранять
+        // или создавать признак «Продвинуто».
+        await factory.SetBumpTimestampsAsync(id, DateTimeOffset.UtcNow.AddMinutes(-30));
+
         // Снятие с публикации → архив (проставляет ArchivedAt).
         var del = await client.DeleteAsync($"/api/listings/{id}");
         Assert.Equal(HttpStatusCode.NoContent, del.StatusCode);
@@ -160,6 +164,9 @@ public class CatalogHygieneTests(AuthApiFactory factory) : IClassFixture<AuthApi
         var restore = await client.PostAsync($"/api/listings/{id}/restore", null);
         Assert.Equal(HttpStatusCode.OK, restore.StatusCode);
         Assert.Equal("Active", (await restore.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString());
+
+        var (_, bumpedAt, _, _, _) = await factory.LifecycleStateAsync(id);
+        Assert.Null(bumpedAt);
     }
 
     [Fact]

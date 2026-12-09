@@ -33,6 +33,6 @@ public class ProjectRoleAssignment
 /// <summary>Ключи проектов экосистемы Genesis.</summary>
 public static class Projects
 {
-    /// <summary>«Местная площадка Genesis».</summary>
+    /// <summary>«Genesis Маркет».</summary>
     public const string Market = "market";
 }

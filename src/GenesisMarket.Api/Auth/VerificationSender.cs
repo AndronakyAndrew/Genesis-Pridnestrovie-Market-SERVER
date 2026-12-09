@@ -23,7 +23,7 @@ public sealed class VerificationSender(
         {
             VerificationChannel.Phone => sms.SendAsync(
                 target,
-                $"Местная площадка Genesis: код подтверждения {code}. Действует {ttlMinutes} мин.",
+                $"Genesis Маркет: код подтверждения {code}. Действует {ttlMinutes} мин.",
                 ct),
             VerificationChannel.Email => SendEmailAsync(target, emailRenderer.RenderCodeEmail(code), ct),
             VerificationChannel.LoginEmail => SendEmailAsync(target, emailRenderer.RenderLoginCodeEmail(code), ct),

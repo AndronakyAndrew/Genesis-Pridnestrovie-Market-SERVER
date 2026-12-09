@@ -72,8 +72,8 @@ public class TwoFactorTests(AuthApiFactory factory) : IClassFixture<AuthApiFacto
         var secretB32 = setup.RootElement.GetProperty("secret").GetString()!;
         var uri = setup.RootElement.GetProperty("provisioningUri").GetString()!;
         Assert.StartsWith("otpauth://totp/", uri);
-        // Название сервиса в приложении-аутентификаторе — фирменное, не старое «Genesis Market».
-        Assert.Contains("issuer=" + Uri.EscapeDataString("Местная площадка Genesis"), uri);
+        // Название сервиса в приложении-аутентификаторе — фирменное «Genesis Маркет».
+        Assert.Contains("issuer=" + Uri.EscapeDataString("Genesis Маркет"), uri);
         Assert.DoesNotContain("Genesis%20Market", uri);
         var secret = FromBase32(secretB32);
 
